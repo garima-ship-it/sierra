@@ -1,0 +1,599 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Tata Sierra — Escape Mediocre</title>
+<style>
+  :root{
+    --ink:#0a0c0f;
+    --paper:#f3efe6;
+    --sand:#c8a06a;
+    --terra:#b75a3a;
+    --steel:#7d8896;
+    --line:rgba(243,239,230,.16);
+    --display:"Bahnschrift","DIN Alternate","Oswald",sans-serif;
+    --grotesk:ui-sans-serif,"Helvetica Neue",Arial,sans-serif;
+  }
+  *{margin:0;padding:0;box-sizing:border-box}
+  html{scroll-behavior:auto;-webkit-text-size-adjust:100%}
+  body{
+    background:var(--ink);
+    color:var(--paper);
+    font-family:var(--grotesk);
+    overflow-x:hidden;
+    -webkit-font-smoothing:antialiased;
+  }
+  ::selection{background:var(--terra);color:var(--paper)}
+
+  /* ---------- fixed video stage ---------- */
+  .stage{
+    position:fixed;inset:0;
+    z-index:0;
+    background:var(--ink);
+    overflow:hidden;
+  }
+  .stage video{
+    position:absolute;inset:0;
+    width:100%;height:100%;
+    object-fit:cover;
+    opacity:0;
+    will-change:opacity;
+    transform:translateZ(0);
+  }
+  .stage video.active{opacity:1}
+  /* cinematic enters slightly zoomed for a depth cut */
+  #vidB{transform:scale(1.06) translateZ(0)}
+  .stage .vignette{
+    position:absolute;inset:0;
+    background:
+      radial-gradient(120% 90% at 50% 38%,transparent 40%,rgba(5,6,8,.55) 100%),
+      linear-gradient(180deg,rgba(5,6,8,.5) 0%,transparent 22%,transparent 60%,rgba(5,6,8,.78) 100%);
+    pointer-events:none;
+  }
+
+  /* ---------- HUD frame ---------- */
+  .hud{position:fixed;inset:0;z-index:5;pointer-events:none;mix-blend-mode:screen}
+  .hud .brand{
+    position:absolute;top:26px;left:30px;
+    font-family:var(--display);
+    letter-spacing:.42em;font-size:13px;font-weight:600;
+    text-transform:uppercase;color:var(--paper);
+  }
+  .hud .meta{
+    position:absolute;top:28px;right:30px;
+    font-size:11px;letter-spacing:.28em;text-transform:uppercase;
+    color:var(--steel);text-align:right;line-height:1.7;
+  }
+  .hud .meta b{color:var(--sand);font-weight:600}
+  /* scroll progress rail */
+  .rail{
+    position:fixed;left:30px;bottom:30px;z-index:5;
+    width:1px;height:120px;background:var(--line);
+    pointer-events:none;
+  }
+  .rail i{
+    position:absolute;left:-1px;top:0;width:3px;height:0%;
+    background:var(--sand);will-change:height;
+  }
+  .rail span{
+    position:absolute;left:12px;bottom:-2px;
+    font-size:10px;letter-spacing:.3em;color:var(--steel);
+    text-transform:uppercase;white-space:nowrap;
+    writing-mode:vertical-rl;transform:rotate(180deg);
+  }
+
+  /* ---------- scroll content ---------- */
+  main{position:relative;z-index:2}
+  /* each scrolly drives one video; height = scrub distance */
+  .scrolly{position:relative}
+  #actI{height:480vh}
+  #actII{height:620vh}
+
+  /* feature beats are pinned to the viewport; JS drives their opacity/position
+     so each reveals at the right scroll moment over the scrubbing video */
+  .beat{
+    position:fixed;left:0;top:0;width:100%;
+    height:100vh;
+    display:flex;align-items:center;
+    padding:0 clamp(24px,7vw,140px);
+    opacity:0;
+    pointer-events:none;
+    z-index:2;
+    will-change:opacity,transform;
+  }
+  .beat-inner{max-width:560px;will-change:transform,opacity}
+  .beat.right{justify-content:flex-end;text-align:right}
+  .beat.right .beat-inner{margin-left:auto}
+  .beat.center{justify-content:center;text-align:center}
+  .beat.center .beat-inner{margin:0 auto}
+
+  .eyebrow{
+    font-size:12px;letter-spacing:.4em;text-transform:uppercase;
+    color:var(--sand);margin-bottom:18px;
+    display:flex;gap:14px;align-items:center;
+  }
+  .beat.right .eyebrow{justify-content:flex-end}
+  .beat.center .eyebrow{justify-content:center}
+  .eyebrow::before{content:"";width:34px;height:1px;background:var(--sand);display:inline-block}
+  .beat.right .eyebrow::before{order:2}
+
+  .beat h2{
+    font-family:var(--display);
+    font-weight:600;
+    font-size:clamp(38px,6.4vw,82px);
+    line-height:.98;letter-spacing:-.01em;
+    text-transform:uppercase;
+    margin-bottom:20px;
+    text-shadow:0 4px 40px rgba(0,0,0,.5);
+  }
+  .beat h2 em{font-style:normal;color:var(--sand)}
+  .beat p{
+    font-size:clamp(15px,1.5vw,18px);
+    line-height:1.6;color:rgba(243,239,230,.82);
+    max-width:46ch;
+  }
+  .beat.right p,.beat.center p{margin-left:auto;margin-right:0}
+  .beat.center p{margin:0 auto}
+
+  /* spec chips */
+  .chips{display:flex;gap:10px;flex-wrap:wrap;margin-top:24px}
+  .beat.right .chips{justify-content:flex-end}
+  .beat.center .chips{justify-content:center}
+  .chip{
+    font-size:11px;letter-spacing:.16em;text-transform:uppercase;
+    color:var(--paper);border:1px solid var(--line);
+    padding:8px 13px;border-radius:2px;
+    background:rgba(10,12,15,.32);backdrop-filter:blur(4px);
+  }
+  .chip b{color:var(--sand);font-weight:600}
+
+  /* big stat for engine beat */
+  .stat-row{display:flex;gap:46px;margin-top:30px}
+  .beat.right .stat-row{justify-content:flex-end}
+  .stat{line-height:1}
+  .stat .n{font-family:var(--display);font-size:clamp(40px,5vw,64px);font-weight:600}
+  .stat .n small{font-size:.42em;color:var(--steel);letter-spacing:.1em;margin-left:4px}
+  .stat .l{font-size:11px;letter-spacing:.24em;text-transform:uppercase;color:var(--steel);margin-top:8px}
+
+  /* ---------- opening title (over transform video start) ---------- */
+  #hero{
+    position:relative;height:100vh;z-index:3;
+    display:flex;flex-direction:column;justify-content:flex-end;
+    padding:0 clamp(24px,7vw,140px) clamp(60px,10vh,120px);
+    pointer-events:none;
+  }
+  #hero .kicker{font-size:12px;letter-spacing:.46em;text-transform:uppercase;color:var(--sand);margin-bottom:22px}
+  #hero h1{
+    font-family:var(--display);font-weight:600;
+    font-size:clamp(58px,13vw,190px);line-height:.86;
+    letter-spacing:-.02em;text-transform:uppercase;
+  }
+  #hero h1 span{display:block;color:var(--sand)}
+  #hero .sub{margin-top:26px;font-size:clamp(14px,1.5vw,17px);color:rgba(243,239,230,.8);max-width:42ch}
+  #hero .price{margin-top:20px;font-size:13px;letter-spacing:.06em;color:var(--steel)}
+  #hero .price b{color:var(--paper);font-weight:600}
+  .cue{
+    position:absolute;left:50%;bottom:28px;transform:translateX(-50%);
+    font-size:10px;letter-spacing:.34em;text-transform:uppercase;color:var(--steel);
+    display:flex;flex-direction:column;align-items:center;gap:10px;
+  }
+  .cue i{width:1px;height:30px;background:linear-gradient(var(--sand),transparent);display:block;animation:drop 1.8s infinite}
+  @keyframes drop{0%{transform:scaleY(0);transform-origin:top}45%{transform:scaleY(1);transform-origin:top}55%{transform:scaleY(1);transform-origin:bottom}100%{transform:scaleY(0);transform-origin:bottom}}
+
+  /* act divider line between the two videos */
+  .interlude{
+    position:relative;z-index:3;height:100vh;
+    display:flex;align-items:center;justify-content:center;
+    text-align:center;padding:0 24px;pointer-events:none;
+  }
+  .interlude .big{
+    font-family:var(--display);text-transform:uppercase;font-weight:600;
+    font-size:clamp(30px,5vw,68px);line-height:1;letter-spacing:-.01em;
+  }
+  .interlude .big em{font-style:normal;color:var(--sand)}
+  .interlude p{margin-top:18px;font-size:14px;letter-spacing:.04em;color:var(--steel);max-width:40ch}
+
+  /* ---------- closing section (normal flow, solid bg) ---------- */
+  .closer{
+    position:relative;z-index:4;background:var(--ink);
+    border-top:1px solid var(--line);
+    padding:clamp(80px,12vh,160px) clamp(24px,7vw,140px) 0;
+  }
+  .closer .lead{
+    font-family:var(--display);text-transform:uppercase;font-weight:600;
+    font-size:clamp(34px,6vw,86px);line-height:.96;letter-spacing:-.01em;
+    max-width:16ch;
+  }
+  .closer .lead em{font-style:normal;color:var(--sand)}
+  .variants{
+    display:grid;grid-template-columns:repeat(4,1fr);gap:1px;
+    background:var(--line);border:1px solid var(--line);
+    margin-top:clamp(48px,8vh,90px);
+  }
+  .variant{background:var(--ink);padding:30px 26px;min-height:230px;display:flex;flex-direction:column}
+  .variant .vn{font-family:var(--display);font-size:26px;text-transform:uppercase;font-weight:600;letter-spacing:.01em}
+  .variant .vt{font-size:11px;letter-spacing:.2em;color:var(--steel);text-transform:uppercase;margin-top:6px}
+  .variant ul{list-style:none;margin-top:20px;display:flex;flex-direction:column;gap:11px}
+  .variant li{font-size:13px;color:rgba(243,239,230,.74);padding-left:16px;position:relative;line-height:1.4}
+  .variant li::before{content:"";position:absolute;left:0;top:7px;width:5px;height:5px;background:var(--sand)}
+  .variant.feat{background:linear-gradient(160deg,#15110b,#0a0c0f)}
+
+  .lockup{
+    display:flex;justify-content:space-between;align-items:flex-end;flex-wrap:wrap;gap:30px;
+    padding:clamp(70px,12vh,140px) 0 clamp(40px,7vh,70px);
+  }
+  .lockup .mk{font-family:var(--display);text-transform:uppercase;font-weight:600;font-size:clamp(54px,11vw,150px);line-height:.84;letter-spacing:-.02em}
+  .lockup .mk em{font-style:normal;color:var(--sand)}
+  .lockup .cta{display:flex;gap:14px;flex-wrap:wrap}
+  .btn{
+    font-size:13px;letter-spacing:.14em;text-transform:uppercase;font-weight:600;
+    padding:16px 30px;border:1px solid var(--paper);color:var(--paper);
+    background:transparent;border-radius:2px;cursor:pointer;text-decoration:none;
+    transition:background .25s,color .25s;
+  }
+  .btn:hover{background:var(--paper);color:var(--ink)}
+  .btn.fill{background:var(--sand);border-color:var(--sand);color:var(--ink)}
+  .btn.fill:hover{background:var(--terra);border-color:var(--terra);color:var(--paper)}
+  footer{border-top:1px solid var(--line);padding:26px 0;font-size:11px;letter-spacing:.1em;color:var(--steel);text-transform:uppercase;display:flex;justify-content:space-between;flex-wrap:wrap;gap:14px}
+
+  /* loading veil */
+  #veil{position:fixed;inset:0;z-index:50;background:var(--ink);display:flex;align-items:center;justify-content:center;transition:opacity .6s ease;flex-direction:column;gap:22px}
+  #veil.gone{opacity:0;pointer-events:none}
+  #veil .lg{font-family:var(--display);font-size:13px;letter-spacing:.5em;text-transform:uppercase;color:var(--sand)}
+  #veil .bar{width:180px;height:2px;background:var(--line);overflow:hidden}
+  #veil .bar i{display:block;height:100%;width:0%;background:var(--sand);transition:width .2s}
+  #veil .pct{font-size:11px;letter-spacing:.3em;color:var(--steel)}
+
+  @media (max-width:760px){
+    .hud .meta{display:none}
+    .rail{display:none}
+    .beat{padding:0 22px}
+    .beat-inner,.beat.right .beat-inner{max-width:none}
+    .beat.right,.beat.center{text-align:left;justify-content:flex-start}
+    .beat.right .beat-inner,.beat.center .beat-inner{margin:0}
+    .beat.right .eyebrow,.beat.center .eyebrow{justify-content:flex-start}
+    .beat.right .chips,.beat.center .chips,.beat.right .stat-row{justify-content:flex-start}
+    .beat.right p,.beat.center p{margin:0}
+    .variants{grid-template-columns:1fr 1fr}
+    .stat-row{gap:30px}
+  }
+  @media (max-width:480px){
+    .variants{grid-template-columns:1fr}
+  }
+  @media (prefers-reduced-motion:reduce){
+    .cue i{animation:none}
+  }
+</style>
+</head>
+<body>
+
+<!-- loading veil -->
+<div id="veil">
+  <div class="lg">Tata Sierra</div>
+  <div class="bar"><i id="vbar"></i></div>
+  <div class="pct" id="vpct">Loading 0%</div>
+</div>
+
+<!-- pinned video stage -->
+<div class="stage">
+  <video id="vidA" muted playsinline preload="auto" src="videos/transform.mp4"></video>
+  <video id="vidB" muted playsinline preload="auto" src="videos/cinematic.mp4"></video>
+  <div class="vignette"></div>
+</div>
+
+<!-- HUD -->
+<div class="hud">
+  <div class="brand">Sierra</div>
+  <div class="meta">Escape Mediocre<br><b id="actLabel">Act I — Transformation</b></div>
+</div>
+<div class="rail"><i id="railFill"></i><span>Scroll</span></div>
+
+<main>
+
+  <!-- HERO over transform video opening -->
+  <section id="hero">
+    <div class="kicker">It was extraordinary. Now it returns.</div>
+    <h1>The Icon<span>Reborn</span></h1>
+    <div class="sub">Sharper in design. Richer in detail. Reimagined for a new era — and more iconic than ever.</div>
+    <div class="price">Introductory ex-showroom* from <b>₹11.49 Lakh</b></div>
+    <div class="cue">Scroll to begin<i></i></div>
+  </section>
+
+  <!-- ACT I : transform.mp4 scrubs across these beats -->
+  <section id="actI" class="scrolly" data-video="A">
+    <div class="beat" data-in="0.04" data-out="0.30">
+      <div class="beat-inner">
+        <div class="eyebrow">Design</div>
+        <h2>Bold<br><em>Proportions</em></h2>
+        <p>Timeless cues and an unmistakable silhouette that commands attention. Not just seen — remembered.</p>
+        <div class="chips"><span class="chip">Magnum <b>R19</b> Alloys</span><span class="chip">Dual-tone Roof</span></div>
+      </div>
+    </div>
+
+    <div class="beat right" data-in="0.30" data-out="0.56">
+      <div class="beat-inner">
+        <div class="eyebrow">Signature Light</div>
+        <h2>Light<br><em>Saber</em> LED</h2>
+        <p>A single elegant line front and rear, with welcome &amp; goodbye animation. The Night Saber Bi-LED headlamp is bright, focused, ready for the dark.</p>
+        <div class="chips"><span class="chip">Welcome &amp; Goodbye</span><span class="chip">Bi-LED Booster</span></div>
+      </div>
+    </div>
+
+    <div class="beat" data-in="0.56" data-out="0.80">
+      <div class="beat-inner">
+        <div class="eyebrow">Iconic Form</div>
+        <h2>Wrap-Around<br><em>Glass</em></h2>
+        <p>The original Sierra's wrap-around glasshouse returns, paired with a clamshell tailgate and hidden window liner — heritage, detailed for now.</p>
+        <div class="chips"><span class="chip">Clamshell Tailgate</span><span class="chip">Gesture Control</span></div>
+      </div>
+    </div>
+
+    <div class="beat center" data-in="0.80" data-out="1.0" data-hold>
+      <div class="beat-inner">
+        <div class="eyebrow">Performance</div>
+        <h2>1.5L Hyperion<br><em>TGDi</em></h2>
+        <p>Hyperformance, Hyperquiet, Hypertech — a 4-cylinder turbo engineered to excite and designed to foresee.</p>
+        <div class="stat-row">
+          <div class="stat"><div class="n">160<small>PS</small></div><div class="l">Max Power</div></div>
+          <div class="stat"><div class="n">255<small>Nm</small></div><div class="l">Torque</div></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- INTERLUDE -->
+  <section class="interlude">
+    <div>
+      <div class="big">Step <em>Inside</em></div>
+      <p>Chaos outside. Calm within. The cabin is where the Sierra rewrites the drive.</p>
+    </div>
+  </section>
+
+  <!-- ACT II : cinematic.mp4 scrubs across interior/feature beats -->
+  <section id="actII" class="scrolly" data-video="B">
+    <div class="beat" data-in="0.02" data-out="0.24">
+      <div class="beat-inner">
+        <div class="eyebrow">TheaterPRO</div>
+        <h2>Live the<br><em>Sound</em></h2>
+        <p>Lose yourself in cinematic clarity. Dual screens, an Arcade Suite, and immersive JBL audio turn every journey into a first-class escape.</p>
+        <div class="chips"><span class="chip"><b>13</b> JBL Speakers</span><span class="chip">Dolby Atmos</span></div>
+      </div>
+    </div>
+
+    <div class="beat right" data-in="0.24" data-out="0.46">
+      <div class="beat-inner">
+        <div class="eyebrow">PANORAMAX</div>
+        <h2>Open the<br><em>Sky</em></h2>
+        <p>Escape boredom on command. The voice-assisted panoramic sunroof opens the cabin to light, air and everything above.</p>
+        <div class="chips"><span class="chip">Voice Assisted</span><span class="chip">Panoramic</span></div>
+      </div>
+    </div>
+
+    <div class="beat" data-in="0.46" data-out="0.68">
+      <div class="beat-inner">
+        <div class="eyebrow">Rear Comfort</div>
+        <h2>True<br><em>Luxury</em></h2>
+        <p>Open glasshouse proportions, beige leatherette seating and a thoughtful armrest. Boss Mode means even from the back, you call the shots.</p>
+        <div class="chips"><span class="chip">Boss Mode</span><span class="chip">2-Stage Recline</span></div>
+      </div>
+    </div>
+
+    <div class="beat right" data-in="0.68" data-out="0.86">
+      <div class="beat-inner">
+        <div class="eyebrow">HypAR HUD</div>
+        <h2>Eyes on<br><em>the Road</em></h2>
+        <p>India's first homegrown ICE with AR HUD — real-time guidance and augmented arrows projected onto the windshield, across 19 intelligent visuals.</p>
+        <div class="chips"><span class="chip"><b>19</b> Visuals</span><span class="chip">4 Modes</span></div>
+      </div>
+    </div>
+
+    <div class="beat center" data-in="0.86" data-out="1.0" data-hold>
+      <div class="beat-inner">
+        <div class="eyebrow">L2+ ADAS</div>
+        <h2>Engineered to<br><em>Foresee</em></h2>
+        <p>22 advanced driver-assistance features, from adaptive cruise to lane centering, plus 5G connectivity and OTA updates that keep the Sierra future-ready.</p>
+        <div class="chips"><span class="chip"><b>22</b> ADAS Features</span><span class="chip">5G + OTA</span></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- CLOSER -->
+  <section class="closer">
+    <div class="lead">The features the Sierra <em>stays strong</em> on.</div>
+
+    <div class="variants">
+      <div class="variant">
+        <div class="vn">Smart</div><div class="vt">The Foundation</div>
+        <ul><li>Signature Night Saber LEDs</li><li>6 Airbags &amp; ESP, 21 functions</li><li>Electronic Park Brake + Auto Hold</li></ul>
+      </div>
+      <div class="variant">
+        <div class="vn">Pure</div><div class="vt">Connected</div>
+        <ul><li>Alloy wheels &amp; rain-sensing wipers</li><li>Panoramic sunroof, DATC</li><li>Wireless Android Auto &amp; CarPlay</li></ul>
+      </div>
+      <div class="variant">
+        <div class="vn">Adventure</div><div class="vt">Capable</div>
+        <ul><li>Superglide Suspension</li><li>360° SVS, 4Sight blind spot</li><li>Terrain modes with selector knob</li></ul>
+      </div>
+      <div class="variant feat">
+        <div class="vn">Accomplished</div><div class="vt">Fully Loaded</div>
+        <ul><li>HypAR HUD + Horizon triple screen</li><li>L2+ ADAS, 22 features</li><li>13 JBL speakers, Dolby Atmos</li></ul>
+      </div>
+    </div>
+
+    <div class="lockup">
+      <div class="mk">Escape<br><em>Mediocre</em></div>
+      <div class="cta">
+        <a class="btn fill" href="#">Book Now</a>
+        <a class="btn" href="#">Variants &amp; Prices</a>
+      </div>
+    </div>
+
+    <footer>
+      <span>Tata Sierra</span>
+      <span>Reimagined for a new era</span>
+      <span>*Introductory ex-showroom price</span>
+    </footer>
+  </section>
+
+</main>
+
+<script>
+(function(){
+  "use strict";
+  const vidA = document.getElementById('vidA');   // transform — FIRST
+  const vidB = document.getElementById('vidB');    // cinematic — LATER
+  const actI = document.getElementById('actI');
+  const actII = document.getElementById('actII');
+  const railFill = document.getElementById('railFill');
+  const actLabel = document.getElementById('actLabel');
+  const reduce = window.matchMedia('(prefers-reduced-motion:reduce)').matches;
+
+  /* ---- preload + veil ---- */
+  const veil = document.getElementById('veil');
+  const vbar = document.getElementById('vbar');
+  const vpct = document.getElementById('vpct');
+  let progress=0, done=false;
+  function setProg(p){progress=Math.max(progress,Math.min(p,100));vbar.style.width=progress+'%';vpct.textContent='Loading '+Math.round(progress)+'%';}
+  function finish(){
+    if(done) return; done=true;
+    setProg(100);
+    setTimeout(()=>veil.classList.add('gone'),200);
+  }
+  function ready(v){ return v.readyState>=3; } // HAVE_FUTURE_DATA
+  // poll buffered/readyState — works headless and in all browsers
+  let polls=0;
+  (function poll(){
+    polls++;
+    const ra=vidA.readyState, rb=vidB.readyState;
+    // map combined readiness 0..8 -> 10..96%
+    const base=10+((ra+rb)/8)*82;
+    setProg(base);
+    if((ready(vidA) && ready(vidB)) || polls>50){ finish(); return; }
+    setTimeout(poll,120);
+  })();
+  vidA.load(); vidB.load();
+  // hard cap: never trap the user
+  setTimeout(finish,4000);
+
+  /* ---- scrub engine ----
+     We map each act's scroll range to its video currentTime.
+     Seeking is throttled to one in-flight seek per video (fastSeek-style)
+     so we never queue seeks and stutter. All-keyframe encode = instant seek. */
+  function makeScrubber(video){
+    let target=0, seeking=false, lastApplied=-1;
+    video.addEventListener('seeked',()=>{
+      seeking=false;
+      // if target moved while we were seeking, chase it
+      if(Math.abs(target-video.currentTime)>0.01) apply();
+    });
+    function apply(){
+      if(seeking) return;
+      const dur=video.duration;
+      if(!dur||isNaN(dur)) return;
+      const t=Math.min(Math.max(target*dur,0),dur-0.001);
+      if(Math.abs(t-lastApplied)<0.008) return;
+      lastApplied=t; seeking=true;
+      if(video.fastSeek){ try{video.fastSeek(t);}catch(e){video.currentTime=t;} }
+      else video.currentTime=t;
+    }
+    return {set(p){target=Math.min(Math.max(p,0),1); apply();}};
+  }
+  const scrubA = makeScrubber(vidA);
+  const scrubB = makeScrubber(vidB);
+
+  /* ---- beats ---- */
+  const beatsI = [...actI.querySelectorAll('.beat')];
+  const beatsII = [...actII.querySelectorAll('.beat')];
+
+  function driveBeats(beats, localT, live){
+    for(const b of beats){
+      const inP=parseFloat(b.dataset.in), outP=parseFloat(b.dataset.out);
+      let o=0, y=44;
+      if(live && localT>=inP && localT<=outP){
+        const span=outP-inP;
+        const local=(localT-inP)/span;             // 0..1 within beat
+        const fadeIn=Math.min(local/0.28,1);
+        const hold=b.hasAttribute('data-hold');
+        const fadeOut=(!hold && local>0.78)?1-(local-0.78)/0.22:1;
+        o=Math.max(Math.min(fadeIn,fadeOut),0);
+        y=(1-fadeIn)*44;                           // rise up as it enters
+      }
+      b.style.opacity=o.toFixed(3);
+      b.style.transform='translate3d(0,'+y.toFixed(1)+'px,0)';
+      b.style.visibility = o>0.01 ? 'visible':'hidden';
+      b.style.pointerEvents = o>0.5?'auto':'none';
+    }
+  }
+
+  /* ---- crossfade between videos based on which act is in view ---- */
+  function setActive(which){
+    if(which==='A'){
+      vidA.classList.add('active'); vidB.classList.remove('active');
+      vidB.style.transform='scale(1.06) translateZ(0)';
+      actLabel.textContent='Act I — Transformation';
+    }else if(which==='B'){
+      vidB.classList.add('active'); vidA.classList.remove('active');
+      vidB.style.transform='scale(1) translateZ(0)';
+      actLabel.textContent='Act II — Inside the Cabin';
+    }
+  }
+
+  /* ---- main scroll loop (rAF-coalesced) ---- */
+  let ticking=false;
+  function onScroll(){
+    if(ticking) return;
+    ticking=true;
+    requestAnimationFrame(update);
+  }
+  function rangeProgress(el){
+    const r=el.getBoundingClientRect();
+    const vh=window.innerHeight;
+    // progress from when top hits top of viewport to when bottom leaves
+    const total=r.height - vh;
+    const scrolled=-r.top;
+    return total>0 ? Math.min(Math.max(scrolled/total,0),1) : (r.top<=0?1:0);
+  }
+  function update(){
+    ticking=false;
+    const vh=window.innerHeight;
+    const aR=actI.getBoundingClientRect();
+    const bR=actII.getBoundingClientRect();
+
+    // Act I scrub — live while act overlaps the viewport
+    const pA=rangeProgress(actI);
+    const aLive = aR.bottom>0 && aR.top<vh;
+    scrubA.set(pA);
+    driveBeats(beatsI,pA,aLive);
+
+    // Act II scrub
+    const pB=rangeProgress(actII);
+    const bLive = bR.bottom>0 && bR.top<vh;
+    scrubB.set(pB);
+    driveBeats(beatsII,pB,bLive);
+
+    // choose active video: B once Act II has reached the top of viewport
+    if(bR.top <= vh*0.5){ setActive('B'); }
+    else { setActive('A'); }
+
+    // global rail progress
+    const doc=document.documentElement;
+    const gp=doc.scrollTop/(doc.scrollHeight-vh);
+    railFill.style.height=(Math.min(Math.max(gp,0),1)*100)+'%';
+  }
+
+  window.addEventListener('scroll',onScroll,{passive:true});
+  window.addEventListener('resize',onScroll,{passive:true});
+  // prime once videos know their duration
+  let primed=0;
+  function primeWhenReady(){
+    primed++;
+    if((vidA.readyState>=1 && vidB.readyState>=1) || primed>40){ update(); return; }
+    setTimeout(primeWhenReady,120);
+  }
+  primeWhenReady();
+  update();
+})();
+</script>
+</body>
+</html>
